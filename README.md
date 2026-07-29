@@ -1,4 +1,4 @@
-# forwardbot
+# Selaphiel (forwardbot)
 
 > Manual Telegram aggregator bot -- forward a post in, get a clean repost out.
 
