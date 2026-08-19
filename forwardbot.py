@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # file:    forwardbot.py
-# author:  typezero
+# author:  Typezer∅
 # version: 0.1.0
 # desc:    DM a forwarded channel post to this bot. It reconstructs the post
 #          (dropping the "Forwarded from" header), strips links/@mentions that
@@ -8,26 +8,67 @@
 #          "Source" link to the original post, and reposts to a channel.
 #
 # requires: python-telegram-bot >= 21   ->  pip install "python-telegram-bot>=21"
-# config:   edit forwardbotrc.py (token, target channel, allowed users, etc.)
-# run:      python3 forwardbot.py   (on arakiel)
+# config:   copy config/forwardbotrc.example.py to config/forwardbotrc.py
+# run:      python3 forwardbot.py
 
 import re
 import logging
+import os
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
 from telegram import Update, MessageOriginChannel, LinkPreviewOptions
 from telegram.constants import ParseMode
 from telegram.ext import Application, MessageHandler, ContextTypes, filters
 
-try:
-    from forwardbotrc import (
-        BOT_TOKEN, TARGET_CHANNEL, ALLOWED_USER_IDS,
-        SOURCE_LABEL, DISABLE_PREVIEWS, EXTRA_BLOCKED,
-    )
-except ImportError as e:
+def _candidate_config_paths():
+    env_path = os.environ.get("SELAPHIEL_CONFIG")
+    candidates = []
+
+    if env_path:
+        candidates.append(Path(env_path).expanduser())
+
+    repo_dir = Path(__file__).resolve().parent
+    candidates.extend([
+        repo_dir / "config" / "forwardbotrc.py",
+        repo_dir / "forwardbotrc.py",  # legacy fallback
+    ])
+
+    seen = []
+    for path in candidates:
+        path = path.resolve()
+        if path not in seen:
+            seen.append(path)
+    return seen
+
+
+def _load_config():
+    for path in _candidate_config_paths():
+        if not path.is_file():
+            continue
+
+        spec = spec_from_file_location("selaphiel_config", path)
+        if spec is None or spec.loader is None:
+            continue
+
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module, path
+
+    searched = "\n - ".join(str(path) for path in _candidate_config_paths())
     raise SystemExit(
-        "Missing or broken forwardbotrc.py - copy it next to forwardbot.py "
-        f"and fill in your values. ({e})"
+        "Missing Selaphiel configuration. Copy "
+        "config/forwardbotrc.example.py to config/forwardbotrc.py or set "
+        f"SELAPHIEL_CONFIG. Searched:\n - {searched}"
     )
+
+cfg, CONFIG_PATH = _load_config()
+BOT_TOKEN = cfg.BOT_TOKEN
+TARGET_CHANNEL = cfg.TARGET_CHANNEL
+ALLOWED_USER_IDS = set(getattr(cfg, "ALLOWED_USER_IDS", set()))
+SOURCE_LABEL = getattr(cfg, "SOURCE_LABEL", "Source")
+DISABLE_PREVIEWS = bool(getattr(cfg, "DISABLE_PREVIEWS", True))
+EXTRA_BLOCKED = set(getattr(cfg, "EXTRA_BLOCKED", set()))
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s | %(message)s", level=logging.INFO

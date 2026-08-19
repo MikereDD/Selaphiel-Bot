@@ -1,0 +1,29 @@
+__pycache__/
+*.py[cod]
+*.log
+*.pid
+.env
+.env.*
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Private runtime configuration
+config/forwardbotrc.py
+forwardbotrc.py
+
+# Runtime / temporary files
+*.db
+*.sqlite
+*.sqlite3
+*.zip
+*.tar
+*.gz
+*.7z

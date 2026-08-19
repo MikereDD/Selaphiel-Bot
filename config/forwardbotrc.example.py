@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# file:    forwardbotrc.py
-# author:  typezero
+# file:    forwardbotrc.example.py
+# author:  Typezer∅
 # version: 0.1.0
-# desc:    Config for forwardbot (Selaphiel). Edit these. If BOT_TOKEN holds a
-#          real token, gitignore this file (commit a *.example copy instead).
+# desc:    Example configuration for Selaphiel. Copy this file to
+#          config/forwardbotrc.py and keep the real config private.
 
 # Telegram bot token from @BotFather
 BOT_TOKEN = "PUT-YOUR-BOT-TOKEN-HERE"

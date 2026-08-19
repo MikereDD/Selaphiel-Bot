@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Prepared Selaphiel for a standalone public GitHub repository.
+- Added standalone-safe configuration loading with `SELAPHIEL_CONFIG` support.
+- Moved the checked-in example configuration under `config/`.
+- Added README, security, attribution, and controlled Typezer∅ licensing documentation.
+- Added Selaphiel project artwork to the repository presentation.
+
 ### Planned
 - Media-group (album) batching, so multi-photo posts repost as a single album.
 
