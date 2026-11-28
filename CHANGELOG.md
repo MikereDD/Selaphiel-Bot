@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - Pending release
+## [0.2.0] - 2026-11-28
 
 ### Added
 - Telegram media-group preservation through send_media_group().
@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Centralized runtime configuration compatibility.
 - Destination channel branding and post permalinks.
 - Production error handling.
+
+### Security
+- Suppressed HTTP client request logging to reduce Telegram bot-token exposure.
 
 ### Improved
 - Atomic destination state writes.

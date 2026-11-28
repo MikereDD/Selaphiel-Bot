@@ -99,6 +99,10 @@ logging.basicConfig(
 )
 log = logging.getLogger("forwardbot")
 
+# Prevent Telegram API credentials appearing in HTTP logs.
+logging.getLogger("httpx").setLevel(logging.CRITICAL + 1)
+logging.getLogger("httpcore").setLevel(logging.CRITICAL + 1)
+
 
 APP_DIR = Path(__file__).resolve().parent
 
