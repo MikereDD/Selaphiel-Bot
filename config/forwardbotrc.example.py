@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # file:    forwardbotrc.example.py
 # author:  Typezer∅
-# version: 0.1.0
+# version: 0.2.0
 # desc:    Example configuration for Selaphiel. Copy this file to
 #          config/forwardbotrc.py and keep the real config private.
 
@@ -24,3 +24,18 @@ DISABLE_PREVIEWS = True
 # Extra handles (no @) to always strip, beyond the auto-detected source channel.
 # e.g. {"promohandle", "somespamchannel"}
 EXTRA_BLOCKED = set()
+
+# Seconds to wait for additional album attachments.
+ALBUM_DELAY = 2.0
+
+# Administrators authorized to change the destination.
+# Replace the example ID with your Telegram user ID.
+ADMIN_USERS = {123456789}
+
+# Optional destination channel branding.
+# Empty text generates branding from the channel title.
+CHANNEL_TAG = ""
+CHANNEL_TAG_EMOJI = "🤖"
+
+# Optional override for persistent destination state.
+# STATE_FILE = "/path/to/forwardbot.state.json"

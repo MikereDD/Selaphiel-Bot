@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - Pending release
+
+### Added
+- Telegram media-group preservation through send_media_group().
+- Asynchronous album collection with configurable inactivity window.
+- Photo, video, mixed photo/video, document, and audio album support.
+- Original attachment ordering and caption preservation.
+- One Source attribution link and repost confirmation per album.
+- Duplicate suppression and bounded album identifier retention.
+- Late-attachment notifications.
+- Caption-length and attachment compatibility validation.
+- Graceful album task draining during normal application shutdown.
+- Automated regression suite covering 61 test cases.
+
 ### Changed
 - Prepared Selaphiel for a standalone public GitHub repository.
 - Added standalone-safe configuration loading with `SELAPHIEL_CONFIG` support.
@@ -14,8 +28,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added README, security, attribution, and controlled Typezer∅ licensing documentation.
 - Added Selaphiel project artwork to the repository presentation.
 
-### Planned
-- Media-group (album) batching, so multi-photo posts repost as a single album.
+### Restored
+- Existing production administrative commands.
+- Administrator and forwarder authorization.
+- Dynamic destination binding and persistent destination state.
+- Centralized runtime configuration compatibility.
+- Destination channel branding and post permalinks.
+- Production error handling.
+
+### Improved
+- Atomic destination state writes.
+- Existing destination retained on state-write failure.
+- Destination changes blocked during album processing.
+- One destination branding link per album.
+
+### Fixed
+- Forwarded media groups no longer repost each attachment independently
+  when collected within the configured album window.
+
+### Known limitations
+- Album completion is inferred using an inactivity window.
+- Late attachments cannot automatically join an already published album.
+- Duplicate protection is process-local and does not survive restarts.
+- Ambiguous publication failures require manual destination verification.
 
 ## [0.1.0] - 2026-06-24
 

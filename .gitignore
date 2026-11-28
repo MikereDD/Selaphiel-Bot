@@ -27,3 +27,6 @@ forwardbotrc.py
 *.tar
 *.gz
 *.7z
+
+# Persistent private runtime state
+forwardbot.state.json

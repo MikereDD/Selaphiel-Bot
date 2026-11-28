@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.1.0-blue" alt="Version 0.1.0">
-  <img src="https://img.shields.io/badge/Python-3.9%2B-blue" alt="Python 3.9+">
+  <img src="https://img.shields.io/badge/version-0.2.0-blue" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/Python-3.10%2B-blue" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/platform-Telegram-26A5E4" alt="Telegram">
   <img src="https://img.shields.io/badge/python--telegram--bot-%3E%3D21-26A5E4" alt="python-telegram-bot >= 21">
   <img src="https://img.shields.io/badge/license-Typezer%E2%88%85%20All%20Rights%20Reserved-darkred" alt="License">
@@ -16,8 +16,8 @@
 bot in a private chat and Selaphiel reconstructs a clean repost for a configured destination
 channel while preserving useful content and attribution.
 
-It is intentionally commandless and deliberate: Selaphiel waits for a forwarded channel post,
-cleans it, then relays it onward.
+Selaphiel waits for manually forwarded channel posts, cleans them, and relays them onward.
+Administrative commands allow authorized users to manage the active destination.
 
 ## What it does
 
@@ -28,6 +28,7 @@ cleans it, then relays it onward.
 | Other links | Preserves unrelated links and entities |
 | Attribution | Appends a `Source` link to the original public-channel post |
 | Media | Reuses Telegram `file_id` values instead of downloading and re-uploading media |
+| Albums | Preserves Telegram media groups as a single grouped destination post |
 | Access | Can restrict who is allowed to feed posts into the bot |
 
 Supported content types:
@@ -39,6 +40,11 @@ Supported content types:
 - document
 - audio
 - voice
+- photo albums
+- video albums
+- mixed photo/video albums
+- document albums
+- audio albums
 
 ## Privacy and operating model
 
@@ -59,13 +65,15 @@ Selaphiel/
 ├── LICENSE.md
 ├── README.md
 ├── SECURITY.md
+├── tests/                      # regression tests
+├── album_buffer.py             # album collection
 ├── forwardbot.py               # bot runtime
 └── requirements.txt
 ```
 
 ## Requirements
 
-- Python 3.9+
+- Python 3.10+
 - `python-telegram-bot >= 21`
 - Telegram bot token from BotFather
 - destination channel where the bot has permission to post
@@ -85,6 +93,7 @@ Selaphiel resolves its private runtime configuration in this order:
 1. `SELAPHIEL_CONFIG`
 2. `./config/forwardbotrc.py`
 3. `./forwardbotrc.py` (legacy fallback)
+4. `../config/forwardbotrc.py` (centralized bot configuration)
 
 Create the private config from the example:
 
@@ -97,11 +106,16 @@ Then configure:
 
 | Key | Purpose |
 |---|---|
+| `ADMIN_USERS` | Administrators authorized to manage the destination; empty allows anyone to administer |
+| `CHANNEL_TAG` | Custom destination channel branding |
+| `CHANNEL_TAG_EMOJI` | Emoji used in automatic channel branding |
+| `STATE_FILE` | Optional destination state file path |
 | `BOT_TOKEN` | Telegram bot token from BotFather |
 | `TARGET_CHANNEL` | `@username` or numeric `-100...` destination channel ID |
 | `ALLOWED_USER_IDS` | User IDs allowed to feed the bot; an empty set allows anyone |
 | `SOURCE_LABEL` | Visible text for the appended source attribution link |
 | `DISABLE_PREVIEWS` | Disables link previews on text reposts when enabled |
+| `ALBUM_DELAY` | Album collection inactivity window in seconds (default: 2.0) |
 | `EXTRA_BLOCKED` | Additional handles whose links/mentions should always be removed |
 
 You may explicitly point to another config location:
@@ -125,6 +139,31 @@ python forwardbot.py
 
 Then DM the bot a post forwarded from a Telegram channel.
 
+## Administrative commands
+
+| Command | Purpose |
+|---|---|
+| `/start` | Display help |
+| `/help` | Display available commands |
+| `/join <channel>` | Bind a destination channel |
+| `/leave` | Unbind the destination channel |
+| `/status` | Display the active destination |
+
+Commands are available in private chats.
+
+Administrators may also forward posts. Configure an explicit
+`ADMIN_USERS` allow-list to prevent unauthorized destination changes.
+
+The active destination is persisted across restarts using
+atomic JSON replacement. A failed state write leaves the
+existing destination unchanged.
+
+Destination changes are temporarily blocked while an album
+is being collected or published.
+
+Public destinations receive a clickable channel tag linking
+to the published post. Albums receive only one destination tag.
+
 ## Source attribution behavior
 
 For posts forwarded from a **public** channel, Selaphiel appends a direct `Source` link to the
@@ -133,13 +172,41 @@ original Telegram post after cleaning source-channel self-links from the reposte
 For a **private** source channel, Telegram does not provide a public permalink, so Selaphiel cannot
 append a public source link.
 
+## Media-group preservation
+
+Forward an entire Telegram album to Selaphiel and the bot will:
+
+- Collect attachments belonging to the same media group.
+- Preserve original attachment ordering and captions.
+- Remove source-channel self-links while retaining unrelated links.
+- Append one Source link per public-channel album.
+- Publish attachments together as a Telegram media group.
+- Return one repost confirmation per album.
+- Suppress duplicate updates within retained process-local history.
+
+The collection window resets whenever a new attachment arrives.
+It can be adjusted using `ALBUM_DELAY`.
+
+## Testing
+
+Run the automated regression suite:
+
+    python -m unittest discover -s tests -v
+
+Tests use mocked Telegram API calls and do not require production
+credentials or publish content to a live channel.
+
 ## Limitations
 
-- Multi-photo/media-group albums currently repost as individual messages rather than one album.
+- Telegram does not provide an explicit album-completion event. Collection uses a configurable inactivity window.
+- Late attachments are reported to the sender and are not published separately.
+- Duplicate protection retains the most recent 10,000 sealed album identifiers and does not survive restarts.
+- Albums contain between 2 and 10 attachments. Incompatible media combinations are rejected.
+- Albums without sufficient caption space for source attribution are rejected rather than silently truncated.
+- Ambiguous publication failures are not automatically retried. Check the destination before forwarding again.
 - Selaphiel is designed around channel-origin forwards, not arbitrary forwarded private messages.
 - The destination channel must permit the bot to post.
 
-Media-group batching is planned for a future release.
 
 ## Changelog
 
