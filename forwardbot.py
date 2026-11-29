@@ -4,7 +4,7 @@
 # version: 0.2.1
 # desc:    Repost forwarded Telegram messages to a destination channel.
 #          Channel forwards are cleaned, attributed and branded.
-#          Individual user forwards become ordinary channel posts.
+#          Individual user forwards retain branding without Source attribution.
 #          Media groups are preserved in both forwarding modes.
 #
 # requires: python-telegram-bot >= 21   ->  pip install "python-telegram-bot>=21"
@@ -27,6 +27,7 @@ from telegram import (
     MessageOriginChannel,
     MessageOriginUser,
     MessageOriginHiddenUser,
+    MessageEntity,
     LinkPreviewOptions,
     InputMediaPhoto,
     InputMediaVideo,
@@ -175,7 +176,7 @@ def can_forward(user) -> bool:
 HELP_TEXT = (
     f"{BOT_NAME} - forward a channel or user message to me. "
     "Channel forwards are cleaned and attributed. "
-    "User forwards are copied unchanged as normal posts. "
+    "User forwards retain their content and destination branding, without Source attribution. "
     "Neither retains the forwarded-from header.\\n\\n"
     "Commands:\n"
     "/join <@channel> - set the channel I post to (I must be an admin there)\n"
@@ -290,8 +291,96 @@ def make_album_media(msg, caption):
     raise ValueError("Unsupported album attachment type")
 
 
+def utf16_length(text):
+    return len(text.encode("utf-16-le")) // 2
+
+
+async def add_user_destination_tag(
+    msg, bot, target, username, title,
+    message_id, permalink_id,
+):
+    if not username:
+        return True
+
+    label = CHANNEL_TAG or stylize(
+        title or username,
+        CHANNEL_TAG_EMOJI,
+    )
+
+    if not label:
+        return False
+
+    text = getattr(msg, "text", None)
+
+    if text is not None:
+        body = text
+        entities = tuple(
+            getattr(msg, "entities", None) or ()
+        )
+        limit = 4096
+        is_text = True
+
+    elif any(
+        getattr(msg, field, None)
+        for field in (
+            "photo", "video", "animation",
+            "document", "audio", "voice",
+            "paid_media",
+        )
+    ):
+        body = getattr(msg, "caption", None) or ""
+        entities = tuple(
+            getattr(msg, "caption_entities", None) or ()
+        )
+        limit = 1024
+        is_text = False
+
+    else:
+        return False
+
+    prefix = body + ("\n\n" if body else "")
+    tagged = prefix + label
+
+    if utf16_length(tagged) > limit:
+        return False
+
+    link = MessageEntity(
+        type=MessageEntity.TEXT_LINK,
+        offset=utf16_length(prefix),
+        length=utf16_length(label),
+        url=f"https://t.me/{username}/{permalink_id}",
+    )
+
+    entities = (*entities, link)
+
+    if is_text:
+        await bot.edit_message_text(
+            chat_id=target,
+            message_id=message_id,
+            text=tagged,
+            entities=entities,
+            link_preview_options=getattr(
+                msg, "link_preview_options", None
+            ),
+        )
+    else:
+        await bot.edit_message_caption(
+            chat_id=target,
+            message_id=message_id,
+            caption=tagged,
+            caption_entities=entities,
+            show_caption_above_media=getattr(
+                msg, "show_caption_above_media", None
+            ),
+        )
+
+    return True
+
+
 async def publish_user_message(msg, bot):
     target = ACTIVE_TARGET
+    destination_username = ACTIVE_USERNAME
+    title = ACTIVE_TITLE
 
     if not target:
         await msg.reply_text(
@@ -300,7 +389,7 @@ async def publish_user_message(msg, bot):
         return
 
     try:
-        await bot.copy_message(
+        sent = await bot.copy_message(
             chat_id=target,
             from_chat_id=msg.chat_id,
             message_id=msg.message_id,
@@ -312,12 +401,31 @@ async def publish_user_message(msg, bot):
         )
         return
 
-    await msg.reply_text("✓ Reposted.")
+    tag_added = False
+
+    try:
+        tag_added = await add_user_destination_tag(
+            msg, bot, target, destination_username,
+            title, sent.message_id, sent.message_id,
+        )
+    except Exception:
+        log.exception(
+            "User destination tag failed; post was published"
+        )
+
+    confirmation = "✓ Reposted."
+
+    if not tag_added:
+        confirmation += " Destination tag could not be added."
+
+    await msg.reply_text(confirmation)
 
 
 async def publish_user_album(messages, bot):
     first = messages[0]
     target = ACTIVE_TARGET
+    destination_username = ACTIVE_USERNAME
+    title = ACTIVE_TITLE
 
     try:
         if not target:
@@ -371,9 +479,38 @@ async def publish_user_album(messages, bot):
         )
         return
 
-    await first.reply_text(
+    tag_added = not destination_username
+
+    try:
+        ordered = sorted(
+            messages,
+            key=lambda msg: msg.message_id,
+        )
+
+        if destination_username:
+            for msg, sent in zip(ordered, copied):
+                tag_added = await add_user_destination_tag(
+                    msg, bot, target, destination_username,
+                    title, sent.message_id,
+                    copied[0].message_id,
+                )
+
+                if tag_added:
+                    break
+
+    except Exception:
+        log.exception(
+            "User album tag failed; album was published"
+        )
+
+    confirmation = (
         f"✓ Reposted album ({len(messages)} attachments)."
     )
+
+    if not tag_added:
+        confirmation += " Destination tag could not be added."
+
+    await first.reply_text(confirmation)
 
 
 async def publish_album(messages, bot):

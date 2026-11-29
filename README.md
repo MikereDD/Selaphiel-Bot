@@ -181,15 +181,20 @@ Channel-originated forwards retain the existing cleaning,
 Source attribution and destination branding behavior.
 
 User-originated forwards use Telegram's native copy methods
-and appear as ordinary destination channel posts.
+and receive destination branding without Source attribution.
 
-- Original content, formatting, links and captions are retained.
+- Original content, formatting, links and captions are preserved.
 - Media groups remain grouped.
 - No forwarded-from header is added.
 - No Source attribution is added.
-- No destination branding or emoji is added.
+- Destination branding links to the newly published post.
+- Albums receive a single destination branding link.
 - Source-link filtering does not modify user content.
 - Existing authorization restrictions remain in effect.
+
+Original content is never truncated to accommodate branding.
+Unsupported message edits or insufficient caption space may
+prevent branding from being added.
 
 Telegram may reject unsupported message types or skip
 attachments during native album copying. Partial copies

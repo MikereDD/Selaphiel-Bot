@@ -7,6 +7,7 @@ from telegram import (
     User,
     MessageOriginUser,
     MessageOriginHiddenUser,
+    MessageEntity,
 )
 
 from album_buffer import AlbumBuffer
@@ -43,8 +44,13 @@ def user_message(
         forward_origin=origin,
         media_group_id=group,
         reply_text=AsyncMock(),
-        text="Original content https://t.me/example",
-        caption="Original caption",
+        text=None if group else "Original content https://t.me/example",
+        caption="Original caption" if group else None,
+        photo=[SimpleNamespace(file_id="photo")] if group else None,
+        entities=(),
+        caption_entities=(),
+        link_preview_options=None,
+        show_caption_above_media=None,
     )
 
 
@@ -111,8 +117,6 @@ class UserForwardingTests(unittest.IsolatedAsyncioTestCase):
             "send_animation",
             "send_voice",
             "send_media_group",
-            "edit_message_text",
-            "edit_message_caption",
             "forward_message",
             "forward_messages",
         ):
@@ -253,6 +257,9 @@ class UserForwardingTests(unittest.IsolatedAsyncioTestCase):
 
         response = first.reply_text.await_args.args[0]
 
+        self.bot.edit_message_caption.assert_not_awaited()
+        self.bot.edit_message_text.assert_not_awaited()
+
         self.assertIn("Album incomplete", response)
         self.assertIn("1 of 2", response)
         self.assertNotIn("✓", response)
@@ -340,6 +347,237 @@ class UserForwardingTests(unittest.IsolatedAsyncioTestCase):
             "Album repost failed",
             first.reply_text.await_args.args[0],
         )
+
+    async def test_text_destination_permalink(self):
+        msg = user_message()
+
+        await self.forward(msg)
+
+        self.bot.edit_message_text.assert_awaited_once()
+
+        args = self.bot.edit_message_text.await_args.kwargs
+
+        self.assertEqual(
+            args["text"],
+            msg.text + "\n\nThe Forward Spot 👽",
+        )
+
+        self.assertEqual(args["message_id"], 501)
+        self.assertEqual(len(args["entities"]), 1)
+
+        link = args["entities"][0]
+
+        self.assertEqual(
+            link.url,
+            "https://t.me/testdestination/501",
+        )
+
+        self.assertNotIn("🔗 Source", args["text"])
+        self.bot.edit_message_caption.assert_not_awaited()
+
+    async def test_original_entities_preserved(self):
+        msg = user_message()
+        msg.text = "👽 Original content"
+
+        original = MessageEntity(
+            type=MessageEntity.BOLD,
+            offset=3,
+            length=8,
+        )
+
+        msg.entities = (original,)
+
+        await self.forward(msg)
+
+        args = self.bot.edit_message_text.await_args.kwargs
+
+        self.assertEqual(args["entities"][0], original)
+
+        link = args["entities"][-1]
+
+        self.assertEqual(
+            link.offset,
+            len((msg.text + "\n\n").encode("utf-16-le")) // 2,
+        )
+
+        self.assertEqual(
+            link.length,
+            len("The Forward Spot 👽".encode("utf-16-le")) // 2,
+        )
+
+    async def test_video_without_caption(self):
+        msg = user_message()
+        msg.text = None
+        msg.video = SimpleNamespace(file_id="video")
+
+        await self.forward(msg)
+
+        self.bot.edit_message_caption.assert_awaited_once()
+
+        args = self.bot.edit_message_caption.await_args.kwargs
+
+        self.assertEqual(
+            args["caption"],
+            "The Forward Spot 👽",
+        )
+
+        self.assertEqual(
+            args["caption_entities"][0].offset,
+            0,
+        )
+
+        self.assertEqual(
+            args["caption_entities"][0].url,
+            "https://t.me/testdestination/501",
+        )
+
+        self.bot.edit_message_text.assert_not_awaited()
+
+    async def test_media_caption_preserved(self):
+        msg = user_message()
+        msg.text = None
+        msg.photo = [SimpleNamespace(file_id="photo")]
+        msg.caption = "Original 👽 caption"
+
+        original = MessageEntity(
+            type=MessageEntity.BOLD,
+            offset=0,
+            length=8,
+        )
+
+        msg.caption_entities = (original,)
+
+        await self.forward(msg)
+
+        args = self.bot.edit_message_caption.await_args.kwargs
+
+        self.assertEqual(
+            args["caption"],
+            msg.caption + "\n\nThe Forward Spot 👽",
+        )
+
+        self.assertEqual(
+            args["caption_entities"][0],
+            original,
+        )
+
+        self.assertNotIn("🔗 Source", args["caption"])
+
+    async def test_single_album_destination_tag(self):
+        first = user_message(101, group="branded-album")
+        second = user_message(102, group="branded-album")
+
+        await self.forward(second)
+        await self.forward(first)
+        await self.buffer.close()
+
+        self.bot.copy_messages.assert_awaited_once()
+        self.bot.edit_message_caption.assert_awaited_once()
+
+        args = self.bot.edit_message_caption.await_args.kwargs
+
+        self.assertEqual(args["message_id"], 501)
+
+        self.assertEqual(
+            args["caption"],
+            first.caption + "\n\nThe Forward Spot 👽",
+        )
+
+        self.assertEqual(
+            args["caption_entities"][-1].url,
+            "https://t.me/testdestination/501",
+        )
+
+    async def test_album_uses_available_caption(self):
+        first = user_message(101, group="full-caption")
+        second = user_message(102, group="full-caption")
+
+        first.caption = "x" * 1024
+
+        await self.forward(first)
+        await self.forward(second)
+        await self.buffer.close()
+
+        self.bot.edit_message_caption.assert_awaited_once()
+
+        args = self.bot.edit_message_caption.await_args.kwargs
+
+        self.assertEqual(args["message_id"], 502)
+
+        self.assertEqual(
+            args["caption_entities"][-1].url,
+            "https://t.me/testdestination/501",
+        )
+
+    async def test_full_caption_not_truncated(self):
+        msg = user_message()
+        msg.text = None
+        msg.photo = [SimpleNamespace(file_id="photo")]
+        msg.caption = "x" * 1024
+
+        await self.forward(msg)
+
+        self.bot.copy_message.assert_awaited_once()
+        self.bot.edit_message_caption.assert_not_awaited()
+
+        self.assertIn(
+            "Destination tag could not be added",
+            msg.reply_text.await_args.args[0],
+        )
+
+    async def test_full_text_not_truncated(self):
+        msg = user_message()
+        msg.text = "x" * 4096
+
+        await self.forward(msg)
+
+        self.bot.copy_message.assert_awaited_once()
+        self.bot.edit_message_text.assert_not_awaited()
+
+    async def test_tag_failure_does_not_republish(self):
+        self.bot.edit_message_text.side_effect = (
+            TimeoutError("Simulated tag timeout")
+        )
+
+        msg = user_message()
+
+        await self.forward(msg)
+
+        self.bot.copy_message.assert_awaited_once()
+        self.bot.edit_message_text.assert_awaited_once()
+        self.assert_no_reconstruction()
+
+        self.assertIn(
+            "Destination tag could not be added",
+            msg.reply_text.await_args.args[0],
+        )
+
+    async def test_private_destination(self):
+        with patch.object(
+            forwardbot,
+            "ACTIVE_USERNAME",
+            None,
+        ):
+            msg = user_message()
+            await self.forward(msg)
+
+        self.bot.copy_message.assert_awaited_once()
+        self.bot.edit_message_text.assert_not_awaited()
+
+        msg.reply_text.assert_awaited_once_with(
+            "✓ Reposted."
+        )
+
+    async def test_unsupported_edit_preserves_message(self):
+        msg = user_message()
+        msg.text = None
+        msg.sticker = SimpleNamespace(file_id="sticker")
+
+        await self.forward(msg)
+
+        self.bot.copy_message.assert_awaited_once()
+        self.bot.edit_message_text.assert_not_awaited()
+        self.bot.edit_message_caption.assert_not_awaited()
 
     async def test_non_forwarded_message_rejected(self):
         msg = user_message()
