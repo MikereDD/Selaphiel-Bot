@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # file:    forwardbotrc.example.py
 # author:  Typezer∅
-# version: 0.2.0
+# version: 0.2.1
 # desc:    Example configuration for Selaphiel. Copy this file to
 #          config/forwardbotrc.py and keep the real config private.
 

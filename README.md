@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.2.0-blue" alt="Version 0.2.0">
+  <img src="https://img.shields.io/badge/version-0.2.1-blue" alt="Version 0.2.1">
   <img src="https://img.shields.io/badge/Python-3.10%2B-blue" alt="Python 3.10+">
   <img src="https://img.shields.io/badge/platform-Telegram-26A5E4" alt="Telegram">
   <img src="https://img.shields.io/badge/python--telegram--bot-%3E%3D21-26A5E4" alt="python-telegram-bot >= 21">
@@ -171,6 +171,29 @@ original Telegram post after cleaning source-channel self-links from the reposte
 
 For a **private** source channel, Telegram does not provide a public permalink, so Selaphiel cannot
 append a public source link.
+
+## Individual user forwarding
+
+Selaphiel supports forwards from individual Telegram users,
+including users with hidden forwarding identities.
+
+Channel-originated forwards retain the existing cleaning,
+Source attribution and destination branding behavior.
+
+User-originated forwards use Telegram's native copy methods
+and appear as ordinary destination channel posts.
+
+- Original content, formatting, links and captions are retained.
+- Media groups remain grouped.
+- No forwarded-from header is added.
+- No Source attribution is added.
+- No destination branding or emoji is added.
+- Source-link filtering does not modify user content.
+- Existing authorization restrictions remain in effect.
+
+Telegram may reject unsupported message types or skip
+attachments during native album copying. Partial copies
+are reported without automatic retry.
 
 ## Media-group preservation
 

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - Pending release
+
+### Added
+- Native forwarding support for individual Telegram users.
+- Support for hidden user forwarding identities.
+- Native single-message and grouped-album copying.
+- Fifteen dedicated user-forwarding regression tests.
+
+### Changed
+- User forwards appear as ordinary destination channel posts.
+- User content bypasses link filtering, Source attribution,
+  and destination branding.
+- Updated bot help to describe both forwarding modes.
+
+### Reliability
+- User albums are collected using incoming message IDs.
+- Partial album copies are reported without automatic retry.
+- Existing authorization and destination safeguards retained.
+- All 76 automated regression tests passed.
+
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

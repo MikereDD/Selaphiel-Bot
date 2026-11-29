@@ -7,6 +7,8 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable
 
+from telegram import MessageOriginUser, MessageOriginHiddenUser
+
 log = logging.getLogger(__name__)
 
 
@@ -52,10 +54,20 @@ class AlbumBuffer:
 
         origin = message.forward_origin
 
+        if isinstance(
+            origin,
+            (MessageOriginUser, MessageOriginHiddenUser),
+        ):
+            origin_key = ("native-user",)
+            source_id = message.message_id
+        else:
+            origin_key = origin.chat.id
+            source_id = origin.message_id
+
         key = (
             message.chat_id,
             message.from_user.id if message.from_user else None,
-            origin.chat.id,
+            origin_key,
             str(message.media_group_id),
         )
 
@@ -66,11 +78,11 @@ class AlbumBuffer:
                 else self.sealed[key]
             )
 
-            if origin.message_id not in known:
+            if source_id not in known:
                 log.warning(
                     "Late album attachment: %s, source message %s",
                     key,
-                    origin.message_id,
+                    source_id,
                 )
                 return None
 
@@ -81,8 +93,6 @@ class AlbumBuffer:
         if album is None:
             album = PendingAlbum()
             self.pending[key] = album
-
-        source_id = origin.message_id
 
         if source_id in album.messages:
             return False

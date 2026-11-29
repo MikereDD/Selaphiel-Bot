@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # file:    forwardbot.py
 # author:  Typezer∅
-# version: 0.2.0
-# desc:    DM a forwarded channel post to this bot. It reconstructs the post
-#          (dropping the "Forwarded from" header), strips links/@mentions that
-#          point at the SOURCE channel, keeps every other link, appends a
-#          "Source" link to the original post, and reposts to a channel.
+# version: 0.2.1
+# desc:    Repost forwarded Telegram messages to a destination channel.
+#          Channel forwards are cleaned, attributed and branded.
+#          Individual user forwards become ordinary channel posts.
+#          Media groups are preserved in both forwarding modes.
 #
 # requires: python-telegram-bot >= 21   ->  pip install "python-telegram-bot>=21"
 # config:   copy config/forwardbotrc.example.py to config/forwardbotrc.py
@@ -25,6 +25,8 @@ from pathlib import Path
 from telegram import (
     Update,
     MessageOriginChannel,
+    MessageOriginUser,
+    MessageOriginHiddenUser,
     LinkPreviewOptions,
     InputMediaPhoto,
     InputMediaVideo,
@@ -81,7 +83,7 @@ cfg, CONFIG_PATH = _load_config()
 BOT_TOKEN = cfg.BOT_TOKEN
 TARGET_CHANNEL = cfg.TARGET_CHANNEL
 BOT_NAME = "Selaphiel"
-BOT_VERSION = "0.2.0"
+BOT_VERSION = "0.2.1"
 
 ADMIN_USERS = set(getattr(cfg, "ADMIN_USERS", None) or [])
 ALLOWED_USER_IDS = set(getattr(cfg, "ALLOWED_USER_IDS", None) or [])
@@ -171,9 +173,10 @@ def can_forward(user) -> bool:
 
 
 HELP_TEXT = (
-    f"{BOT_NAME} - forward a public channel post to me and I'll repost a cleaned "
-    "copy to the active channel (no \"Forwarded from\" header, source-channel "
-    "self-links stripped, a Source link added).\n\n"
+    f"{BOT_NAME} - forward a channel or user message to me. "
+    "Channel forwards are cleaned and attributed. "
+    "User forwards are copied unchanged as normal posts. "
+    "Neither retains the forwarded-from header.\\n\\n"
     "Commands:\n"
     "/join <@channel> - set the channel I post to (I must be an admin there)\n"
     "/leave - stop posting / unbind the channel\n"
@@ -287,8 +290,102 @@ def make_album_media(msg, caption):
     raise ValueError("Unsupported album attachment type")
 
 
+async def publish_user_message(msg, bot):
+    target = ACTIVE_TARGET
+
+    if not target:
+        await msg.reply_text(
+            "No channel bound. Use /join <@channel> first."
+        )
+        return
+
+    try:
+        await bot.copy_message(
+            chat_id=target,
+            from_chat_id=msg.chat_id,
+            message_id=msg.message_id,
+        )
+    except Exception:
+        log.exception("User message copy failed")
+        await msg.reply_text(
+            "Repost failed. Check the destination before retrying."
+        )
+        return
+
+    await msg.reply_text("✓ Reposted.")
+
+
+async def publish_user_album(messages, bot):
+    first = messages[0]
+    target = ACTIVE_TARGET
+
+    try:
+        if not target:
+            raise ValueError("No destination channel is bound")
+
+        if not 2 <= len(messages) <= 10:
+            raise ValueError("Invalid user album size")
+
+        if any(
+            msg.chat_id != first.chat_id
+            or msg.media_group_id != first.media_group_id
+            or not isinstance(
+                msg.forward_origin,
+                (MessageOriginUser, MessageOriginHiddenUser),
+            )
+            for msg in messages
+        ):
+            raise ValueError("Inconsistent user album")
+
+        message_ids = sorted(
+            msg.message_id for msg in messages
+        )
+
+        if len(set(message_ids)) != len(messages):
+            raise ValueError("Duplicate user album message IDs")
+
+        copied = await bot.copy_messages(
+            chat_id=target,
+            from_chat_id=first.chat_id,
+            message_ids=message_ids,
+        )
+
+    except Exception:
+        log.exception("User album copy failed")
+        await first.reply_text(
+            "Album repost failed. "
+            "Check the destination before retrying."
+        )
+        return
+
+    if len(copied) != len(messages):
+        log.warning(
+            "Partial user album copy: %s of %s attachments",
+            len(copied),
+            len(messages),
+        )
+        await first.reply_text(
+            f"Album incomplete: {len(copied)} of "
+            f"{len(messages)} attachments copied. "
+            "Check the destination before retrying."
+        )
+        return
+
+    await first.reply_text(
+        f"✓ Reposted album ({len(messages)} attachments)."
+    )
+
+
 async def publish_album(messages, bot):
     first = messages[0]
+
+    if isinstance(
+        first.forward_origin,
+        (MessageOriginUser, MessageOriginHiddenUser),
+    ):
+        await publish_user_album(messages, bot)
+        return
+
     target = ACTIVE_TARGET
     destination_username = ACTIVE_USERNAME
     title = ACTIVE_TITLE
@@ -569,8 +666,18 @@ async def handle_forward(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     origin = msg.forward_origin
-    if not isinstance(origin, MessageOriginChannel):
-        await msg.reply_text("I can only repost posts forwarded from a channel.")
+    if not isinstance(
+        origin,
+        (
+            MessageOriginChannel,
+            MessageOriginUser,
+            MessageOriginHiddenUser,
+        ),
+    ):
+        await msg.reply_text(
+            "I can only repost messages forwarded "
+            "from channels or individual users."
+        )
         return
 
     if msg.media_group_id:
@@ -584,6 +691,13 @@ async def handle_forward(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 "before forwarding the complete album again."
             )
 
+        return
+
+    if isinstance(
+        origin,
+        (MessageOriginUser, MessageOriginHiddenUser),
+    ):
+        await publish_user_message(msg, context.bot)
         return
 
     src_user = (origin.chat.username or "").lower()
